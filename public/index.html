@@ -263,7 +263,8 @@
 
           <label>4. Speed</label>
           <select id="speedSelect">
-            <option value="2000" selected>Fast Safe (2.0s per buy)</option>
+            <option value="0" selected>⚡ Turbo (Max Safe — auto-paces 429)</option>
+            <option value="2000">Fast Safe (2.0s per buy)</option>
             <option value="4000">Normal (4.0s per buy)</option>
             <option value="6000">Chill (6.0s per buy)</option>
           </select>
@@ -591,7 +592,7 @@
             clubId: selectedClubId,
             itemId: selectedItemId,
             quantity: Number($("qtyInput").value) || 1,
-            delayMs: Number($("speedSelect").value) || 1000,
+            delayMs: Number($("speedSelect").value),
             autoWait: $("autoWait").checked
           })
         });

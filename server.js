@@ -162,6 +162,22 @@ const CLUBS = [
       { id: "accGoldBottle", label: "Order the Gold Bottle (Dorime!)", emoji: "✨", cost: 50_000, worldEvent: "venue:dorime" },
       { id: "accBottleService", label: "Bottle Service (VIP)", emoji: "🍾", cost: 9_600, worldEvent: "venue:dorime" }
     ]
+  },
+  {
+    id: "library",
+    city: "Lagos",
+    name: "The Library",
+    emoji: "📚",
+    hours: null,
+    items: [
+      { id: "clubShutdown", label: "Shut Down the Club", emoji: "🔒", cost: 1_000_000_000, worldEvent: "venue:takeover", venueKind: "shutdown", isBigMoment: true },
+      { id: "libBigTable", label: "Book the Big Man VIP Table", emoji: "🎩", cost: 500_000_000, worldEvent: "venue:dorime" },
+      { id: "libTakeover", label: "Take Over The Library for the Night", emoji: "👑", cost: 10_000_000, worldEvent: "venue:takeover" },
+      { id: "libParade", label: "Ace of Spades Parade (10 bottles)", emoji: "🍾", cost: 1_000_000, worldEvent: "venue:parade" },
+      { id: "libVipTable", label: "Book a VIP Table", emoji: "🛋️", cost: 250_000, worldEvent: "venue:dorime" },
+      { id: "libGoldBottle", label: "Order the Gold Bottle (Dorime!)", emoji: "✨", cost: 50_000, worldEvent: "venue:dorime" },
+      { id: "libBottleService", label: "Bottle Service (VIP)", emoji: "🍾", cost: 9_600, worldEvent: "venue:dorime" }
+    ]
   }
 ];
 
@@ -273,20 +289,25 @@ function mergeSetCookies(baseCookie, setCookieHeaders) {
 }
 
 async function fetchLagosLife(cookie, urlPath, opts = {}) {
-  const res = await fetch(`https://lagoslife.app${urlPath}`, {
-    ...opts,
-    headers: {
-      cookie: cookie || "",
-      accept: "application/json",
-      "user-agent": USER_AGENT,
-      origin: "https://lagoslife.app",
-      referer: "https://lagoslife.app/",
-      ...(opts.body ? { "content-type": "application/json" } : {}),
-      ...(opts.headers || {})
-    }
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data, headers: res.headers };
+  try {
+    const res = await fetch(`https://lagoslife.app${urlPath}`, {
+      ...opts,
+      signal: opts.signal || AbortSignal.timeout(15000),
+      headers: {
+        cookie: cookie || "",
+        accept: "application/json",
+        "user-agent": USER_AGENT,
+        origin: "https://lagoslife.app",
+        referer: "https://lagoslife.app/",
+        ...(opts.body ? { "content-type": "application/json" } : {}),
+        ...(opts.headers || {})
+      }
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data, headers: res.headers };
+  } catch (err) {
+    return { ok: false, status: 0, data: { error: err?.name === "TimeoutError" ? "Request timed out" : err.message }, headers: new Headers() };
+  }
 }
 
 function getGameHour(game) {
@@ -476,13 +497,17 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
   const clubId = String(req.body?.clubId || "").trim();
   const itemId = String(req.body?.itemId || "").trim();
   const quantity = Math.min(500, Math.max(1, Math.floor(Number(req.body?.quantity) || 1)));
-  const delayMs = Math.min(15000, Math.max(2000, Math.floor(Number(req.body?.delayMs) || 2000)));
+  const rawDelay = Number(req.body?.delayMs);
   const autoWait = Boolean(req.body?.autoWait);
 
   const club = CLUB_MAP[clubId];
   if (!club) return res.status(400).json({ error: "Invalid club selected." });
   const item = club.items.find((i) => i.id === itemId);
   if (!item) return res.status(400).json({ error: "Invalid item selected for this club." });
+
+  const delayMs = item.isBigMoment
+    ? Math.min(15000, Math.max(0, Number.isFinite(rawDelay) ? Math.floor(rawDelay) : 0))
+    : Math.min(15000, Math.max(2000, Math.floor(rawDelay || 2000)));
 
   const existingActive = req.sess.jobs.find((j) =>
     ["RUNNING", "WAITING_OPEN", "PAUSED"].includes(j.status) && activeWorkers.has(j.id)
@@ -539,17 +564,32 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
 
   (async () => {
     try {
+      let cachedSave = saveRes.data;
+      let locationVerified = cachedSave.game.location === club.id;
+      let venue429Streak = 0;
+
       while (!worker.cancelled && job.bought < quantity) {
         while (worker.paused && !worker.cancelled) await sleep(300);
         if (worker.cancelled) break;
 
-        const latest = await fetchLagosLife(req.sess.cookie, "/api/save");
-        if (!latest.ok || !latest.data?.game) {
-          job.logs.push("Session expired or failed to load save.");
-          job.status = "FAILED";
-          break;
+        // Refresh /api/save on first run, every 5 buys, or for non-bigMoment items
+        const needSaveRefresh = !item.isBigMoment || job.bought === 0 || job.bought % 5 === 0 || !locationVerified;
+        if (needSaveRefresh) {
+          const latest = await fetchLagosLife(req.sess.cookie, "/api/save");
+          if (latest.status === 401) {
+            job.logs.push("Session expired. Please sign in again.");
+            job.status = "FAILED";
+            break;
+          }
+          if (!latest.ok || !latest.data?.game) {
+            job.logs.push(`Connection blip (${latest.status || "timeout"}), retrying in 3s...`);
+            if (job.logs.length > 40) job.logs = job.logs.slice(-40);
+            await sleepCancelable(3000, worker);
+            continue;
+          }
+          cachedSave = latest.data;
         }
-        const g = latest.data.game;
+        const g = cachedSave.game;
 
         if (!isClubOpen(club, g)) {
           if (!autoWait) {
@@ -557,12 +597,12 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
             break;
           }
           job.status = "WAITING_OPEN";
-          await sleep(10000);
+          await sleepCancelable(10000, worker);
           continue;
         }
 
         job.status = "RUNNING";
-        const curBalance = Number(g.money || 0);
+        const curBalance = needSaveRefresh ? Number(g.money || 0) : startBalance - job.spent;
         if (curBalance < item.cost) {
           job.logs.push(`Insufficient funds remaining (₦${curBalance.toLocaleString("en-NG")}).`);
           break;
@@ -574,20 +614,23 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
         }
 
         // Ensure player is in the target club before calling /api/venue (no money deducted here)
-        if (g.location !== club.id) {
+        if (!locationVerified && g.location !== club.id) {
           const moveOut = await fetchLagosLife(req.sess.cookie, "/api/save", {
             method: "PUT",
             body: JSON.stringify({
               game: { ...g, location: club.id, owner: g.owner || req.sess.user?.username, outbox: { notices: [], fx: [] } },
               owner: g.owner || req.sess.user?.username,
-              base: latest.data.updatedAt
+              base: cachedSave.updatedAt
             })
           });
           if (!moveOut.ok) {
             await sleepCancelable(2000, worker);
             continue;
           }
-          await sleepCancelable(2000, worker);
+          locationVerified = true;
+          await sleepCancelable(1500, worker);
+        } else {
+          locationVerified = true;
         }
 
         // For bigMoment items (e.g. Shut Down the Club), POST /api/venue handles deduction + leaderboard + receipt on the server.
@@ -602,13 +645,16 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
           }).catch((e) => ({ ok: false, status: 0, data: { error: e.message } }));
 
           if (venueRes.status === 429) {
-            const waitMs = Math.min(65000, Math.max(4000, Number(venueRes.data?.retryIn) || 5000));
-            const msg = `Venue cooldown (429): waiting ${Math.ceil(waitMs / 1000)}s before retrying...`;
+            venue429Streak += 1;
+            const defaultWait = venue429Streak === 1 ? 2000 : 3000;
+            const waitMs = Math.min(65000, Math.max(2000, Number(venueRes.data?.retryIn) || defaultWait));
+            const msg = `Venue cooldown (429): probing every ${Math.ceil(waitMs / 1000)}s...`;
             if (job.logs[job.logs.length - 1] !== msg) job.logs.push(msg);
             if (job.logs.length > 40) job.logs = job.logs.slice(-40);
             await sleepCancelable(waitMs, worker);
             continue;
           }
+          venue429Streak = 0;
 
           if (!venueRes.ok) {
             job.logs.push(`Venue (${venueRes.status}): ${venueRes.data?.error || "failed"}`);
@@ -616,8 +662,15 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
               job.status = "FAILED";
               break;
             }
+            if (venueRes.status === 409) {
+              locationVerified = false;
+              await fetchLagosLife(req.sess.cookie, "/api/world", {
+                method: "POST",
+                body: JSON.stringify({ location: club.id })
+              }).catch(() => {});
+            }
             if (item.isBigMoment) {
-              await sleepCancelable(3000, worker);
+              await sleepCancelable(2000, worker);
               continue;
             }
           }
@@ -626,7 +679,7 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
         // Only deduct in PUT /api/save for non-bigMoment items (bigMoment is already deducted by /api/venue)
         if (!item.isBigMoment) {
           let saved = false;
-          let saveData = latest.data;
+          let saveData = cachedSave;
           for (let attempt = 0; attempt < 4 && !worker.cancelled; attempt++) {
             const curGame = saveData.game;
             curGame.location = club.id;
@@ -665,9 +718,9 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
           }
         }
 
-        // Broadcast live room event if applicable
+        // Broadcast live room event (fire-and-forget so it doesn't add latency)
         if (item.worldEvent) {
-          await fetchLagosLife(req.sess.cookie, "/api/world", {
+          fetchLagosLife(req.sess.cookie, "/api/world", {
             method: "POST",
             body: JSON.stringify({ location: club.id, event: item.worldEvent })
           }).catch(() => {});
