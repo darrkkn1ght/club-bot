@@ -178,6 +178,22 @@ const CLUBS = [
       { id: "libGoldBottle", label: "Order the Gold Bottle (Dorime!)", emoji: "✨", cost: 50_000, worldEvent: "venue:dorime" },
       { id: "libBottleService", label: "Bottle Service (VIP)", emoji: "🍾", cost: 9_600, worldEvent: "venue:dorime" }
     ]
+  },
+  {
+    id: "temClub",
+    city: "Tema, Ghana",
+    name: "Tema Club",
+    emoji: "🔥",
+    hours: null,
+    items: [
+      { id: "clubShutdown", label: "Shut Down the Club", emoji: "🔒", cost: 1_000_000_000, worldEvent: "venue:takeover", venueKind: "shutdown", isBigMoment: true },
+      { id: "temBigTable", label: "Book the Big Man VIP Table", emoji: "🎩", cost: 500_000_000, worldEvent: "venue:dorime" },
+      { id: "temClubTakeover", label: "Take Over Tema Club for the Night", emoji: "👑", cost: 10_000_000, worldEvent: "venue:takeover" },
+      { id: "temClubParade", label: "Ace of Spades Parade (10 bottles)", emoji: "🍾", cost: 1_000_000, worldEvent: "venue:parade" },
+      { id: "temVipTable", label: "Book a VIP Table", emoji: "🛋️", cost: 250_000, worldEvent: "venue:dorime" },
+      { id: "temGoldBottle", label: "Order the Gold Bottle (Dorime!)", emoji: "✨", cost: 50_000, worldEvent: "venue:dorime" },
+      { id: "temBottleService", label: "Bottle Service (VIP)", emoji: "🍾", cost: 9_600, worldEvent: "venue:dorime" }
+    ]
   }
 ];
 
