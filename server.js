@@ -512,7 +512,7 @@ app.get("/api/status", requireAuth, async (req, res) => {
 app.post("/api/spend/start", requireAuth, async (req, res) => {
   const clubId = String(req.body?.clubId || "").trim();
   const itemId = String(req.body?.itemId || "").trim();
-  const quantity = Math.min(500, Math.max(1, Math.floor(Number(req.body?.quantity) || 1)));
+  const quantity = Math.min(10000, Math.max(1, Math.floor(Number(req.body?.quantity) || 1)));
   const rawDelay = Number(req.body?.delayMs);
   const autoWait = Boolean(req.body?.autoWait);
 
@@ -588,8 +588,8 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
         while (worker.paused && !worker.cancelled) await sleep(300);
         if (worker.cancelled) break;
 
-        // Refresh /api/save on first run, every 5 buys, or for non-bigMoment items
-        const needSaveRefresh = !item.isBigMoment || job.bought === 0 || job.bought % 5 === 0 || !locationVerified;
+        // Refresh /api/save on first run, every 10 buys, or for non-bigMoment items
+        const needSaveRefresh = !item.isBigMoment || job.bought === 0 || job.bought % 10 === 0 || !locationVerified;
         if (needSaveRefresh) {
           const latest = await fetchLagosLife(req.sess.cookie, "/api/save");
           if (latest.status === 401) {
@@ -662,9 +662,9 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
 
           if (venueRes.status === 429) {
             venue429Streak += 1;
-            const defaultWait = venue429Streak === 1 ? 2000 : 3000;
-            const waitMs = Math.min(65000, Math.max(2000, Number(venueRes.data?.retryIn) || defaultWait));
-            const msg = `Venue cooldown (429): probing every ${Math.ceil(waitMs / 1000)}s...`;
+            const defaultWait = venue429Streak === 1 ? 1500 : 2000;
+            const waitMs = Math.min(65000, Math.max(1500, Number(venueRes.data?.retryIn) || defaultWait));
+            const msg = `Venue cooldown (429): probing every ${(waitMs / 1000).toFixed(1)}s...`;
             if (job.logs[job.logs.length - 1] !== msg) job.logs.push(msg);
             if (job.logs.length > 40) job.logs = job.logs.slice(-40);
             await sleepCancelable(waitMs, worker);

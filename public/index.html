@@ -252,14 +252,17 @@
           <label>2. Choose What to Buy</label>
           <div id="itemList" class="item-list"></div>
 
-          <label>3. Quantity</label>
+          <label>3. Quantity (up to 10,000x = ₦10T)</label>
           <div class="chips" id="qtyChips">
-            <button type="button" class="chip" data-q="5">5x</button>
-            <button type="button" class="chip active" data-q="20">20x</button>
-            <button type="button" class="chip" data-q="50">50x</button>
-            <button type="button" class="chip" data-q="100">100x</button>
+            <button type="button" class="chip" data-q="20">20x</button>
+            <button type="button" class="chip active" data-q="100">100x</button>
+            <button type="button" class="chip" data-q="500">500x (₦500B)</button>
+            <button type="button" class="chip" data-q="1000">1,000x (₦1T)</button>
+            <button type="button" class="chip" data-q="2000">2,000x (₦2T)</button>
+            <button type="button" class="chip" data-q="5000">5,000x (₦5T)</button>
+            <button type="button" class="chip" data-q="10000">10,000x (₦10T)</button>
           </div>
-          <input id="qtyInput" type="number" min="1" max="500" value="20" inputmode="numeric" />
+          <input id="qtyInput" type="number" min="1" max="10000" value="100" inputmode="numeric" />
 
           <label>4. Speed</label>
           <select id="speedSelect">
@@ -318,8 +321,8 @@
           <div>
             <h3>Set Quantity, Speed &amp; Auto-Wait</h3>
             <p>
-              Tap a preset chip (<code>5x</code>, <code>20x</code>, <code>50x</code>, <code>100x</code>) or type any amount up to <code>500</code>.
-              Choose a safe speed (<code>2.0s</code>, <code>4.0s</code>, or <code>6.0s</code>) to avoid server rate limits.
+              Tap a preset chip (<code>20x</code>, <code>100x</code>, <code>500x</code>, <code>1,000x</code>, <code>2,000x</code>, <code>5,000x</code>, <code>10,000x</code>) or type any amount up to <code>10,000</code>.
+              Choose a safe speed (<code>Turbo</code>, <code>2.0s</code>, <code>4.0s</code>, or <code>6.0s</code>) to avoid server rate limits.
               Keep <strong>Auto-wait if club is closed</strong> checked for Quilox and Playhouse — they are open <strong>10:00 PM – 5:00 AM</strong> in-game time, and the bot will automatically wait and start buying the moment doors open.
             </p>
           </div>
@@ -597,11 +600,10 @@
           })
         });
         toast("Auto-spender started!");
-        refreshStatus();
+        await refreshStatus();
       } catch (e) {
-        toast(e.message);
-      } finally {
         $("startBtn").disabled = false;
+        toast(e.message);
       }
     });
 
@@ -623,6 +625,18 @@
         if (d.sessionExpired) toast("LagosLife session expired — please Sign Out and re-login.");
         clubOpenMap = d.clubOpenMap || {};
         updateOpenBadge();
+
+        const activeJob = (d.jobs || []).find((j) =>
+          j.status === "RUNNING" || j.status === "WAITING_OPEN" || j.status === "PAUSED"
+        );
+        const startBtn = $("startBtn");
+        if (activeJob) {
+          startBtn.disabled = true;
+          startBtn.textContent = `Order Running (${activeJob.bought}/${activeJob.quantity}) — Wait or Stop First`;
+        } else {
+          startBtn.disabled = false;
+          startBtn.textContent = "Start Auto-Spending";
+        }
 
         $("jobsWrap").innerHTML = (d.jobs || [])
           .map((j) => {
