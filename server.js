@@ -306,15 +306,15 @@ function mergeSetCookies(baseCookie, setCookieHeaders) {
 
 async function fetchLagosLife(cookie, urlPath, opts = {}) {
   try {
-    const res = await fetch(`https://lagoslife.app${urlPath}`, {
+    const res = await fetch(`https://vatarverse.com${urlPath}`, {
       ...opts,
       signal: opts.signal || AbortSignal.timeout(15000),
       headers: {
         cookie: cookie || "",
         accept: "application/json",
         "user-agent": USER_AGENT,
-        origin: "https://lagoslife.app",
-        referer: "https://lagoslife.app/",
+        origin: "https://vatarverse.com",
+        referer: "https://vatarverse.com/",
         ...(opts.body ? { "content-type": "application/json" } : {}),
         ...(opts.headers || {})
       }
@@ -662,9 +662,9 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
 
           if (venueRes.status === 429) {
             venue429Streak += 1;
-            const defaultWait = venue429Streak === 1 ? 1500 : 2000;
-            const waitMs = Math.min(65000, Math.max(1500, Number(venueRes.data?.retryIn) || defaultWait));
-            const msg = `Venue cooldown (429): probing every ${(waitMs / 1000).toFixed(1)}s...`;
+            const defaultWait = venue429Streak === 1 ? 5000 : 8000;
+            const waitMs = Math.min(65000, Math.max(4000, Number(venueRes.data?.retryIn) || defaultWait));
+            const msg = `LagosLife 429 cooldown: waiting ${Math.ceil(waitMs / 1000)}s before next 6-buy burst...`;
             if (job.logs[job.logs.length - 1] !== msg) job.logs.push(msg);
             if (job.logs.length > 40) job.logs = job.logs.slice(-40);
             await sleepCancelable(waitMs, worker);
