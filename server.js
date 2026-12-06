@@ -792,7 +792,14 @@ app.post("/api/spend/control", requireAuth, (req, res) => {
   res.json({ success: true, job });
 });
 
-app.get("/api/health", (req, res) => res.json({ ok: true }));
+app.get("/api/health", (req, res) => res.json({ ok: true, activeJobs: activeWorkers.size }));
+
+// Keep Render awake while a background job is actively running
+setInterval(() => {
+  if (activeWorkers.size === 0) return;
+  const selfUrl = process.env.RENDER_EXTERNAL_URL || (process.env.RENDER_EXTERNAL_HOSTNAME ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}` : "");
+  if (selfUrl) fetch(`${selfUrl}/api/health`).catch(() => {});
+}, 4 * 60 * 1000);
 
 app.listen(PORT, () => {
   console.log(`LagosLife Club Bot running on http://localhost:${PORT}`);

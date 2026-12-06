@@ -370,6 +370,8 @@
     let clubOpenMap = {};
     let twoFaChallenge = "";
     let pollTimer = null;
+    let lastJobsHash = "";
+    let authFailCount = 0;
 
     function fmtNaira(n) {
       const v = Number(n || 0);
@@ -421,9 +423,13 @@
       });
       const d = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        showAuth();
+        authFailCount += 1;
+        if (authFailCount >= 3 || !url.includes("/api/status")) {
+          showAuth();
+        }
         throw new Error(d.error || "Please log in.");
       }
+      authFailCount = 0;
       if (!res.ok) throw new Error(d.error || "Request failed.");
       return d;
     }
@@ -638,32 +644,40 @@
           startBtn.textContent = "Start Auto-Spending";
         }
 
-        $("jobsWrap").innerHTML = (d.jobs || [])
-          .map((j) => {
-            const pct = Math.min(100, Math.round((j.bought / Math.max(1, j.quantity)) * 100));
-            const active = j.status === "RUNNING" || j.status === "WAITING_OPEN" || j.status === "PAUSED";
-            return `
-            <div class="card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>${escHtml(j.clubName)} · ${escHtml(j.itemLabel)}</strong>
-                <span class="badge ${j.status === "COMPLETED" ? "badge-open" : "badge-closed"}">${escHtml(j.status)} (${j.bought}/${j.quantity})</span>
-              </div>
-              <div class="progress"><div style="width:${pct}%"></div></div>
-              <div style="font-size:0.85rem;color:var(--accent);font-weight:700;margin-bottom:8px;">Spent: ${fmtNaira(j.spent)}</div>
-              ${
-                active
-                  ? `<div style="display:flex;gap:8px;margin-bottom:8px;">
-                      <button class="btn btn-sec btn-sm" onclick="window.__ctrlJob('${j.id}','${j.status === "PAUSED" ? "resume" : "pause"}')">${j.status === "PAUSED" ? "Resume" : "Pause"}</button>
-                      <button class="btn btn-danger btn-sm" onclick="window.__ctrlJob('${j.id}','stop')">Stop</button>
-                    </div>`
-                  : ""
-              }
-              <div class="logs">${(j.logs || []).slice(-6).map((l) => `<div>${escHtml(l)}</div>`).join("")}</div>
-            </div>`;
-          })
-          .join("");
+        const nextJobsHash = JSON.stringify(d.jobs || []);
+        if (nextJobsHash !== lastJobsHash) {
+          lastJobsHash = nextJobsHash;
+          $("jobsWrap").innerHTML = (d.jobs || [])
+            .map((j) => {
+              const pct = Math.min(100, Math.round((j.bought / Math.max(1, j.quantity)) * 100));
+              const active = j.status === "RUNNING" || j.status === "WAITING_OPEN" || j.status === "PAUSED";
+              return `
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <strong>${escHtml(j.clubName)} · ${escHtml(j.itemLabel)}</strong>
+                  <span class="badge ${j.status === "COMPLETED" ? "badge-open" : "badge-closed"}">${escHtml(j.status)} (${j.bought}/${j.quantity})</span>
+                </div>
+                <div class="progress"><div style="width:${pct}%"></div></div>
+                <div style="font-size:0.85rem;color:var(--accent);font-weight:700;margin-bottom:8px;">Spent: ${fmtNaira(j.spent)}</div>
+                ${
+                  active
+                    ? `<div style="display:flex;gap:8px;margin-bottom:8px;">
+                        <button class="btn btn-sec btn-sm" onclick="window.__ctrlJob('${j.id}','${j.status === "PAUSED" ? "resume" : "pause"}')">${j.status === "PAUSED" ? "Resume" : "Pause"}</button>
+                        <button class="btn btn-danger btn-sm" onclick="window.__ctrlJob('${j.id}','stop')">Stop</button>
+                      </div>`
+                    : ""
+                }
+                <div class="logs">${(j.logs || []).slice(-6).map((l) => `<div>${escHtml(l)}</div>`).join("")}</div>
+              </div>`;
+            })
+            .join("");
+        }
       } catch {}
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && getToken()) refreshStatus();
+    });
 
     (async () => {
       const [c, cfg] = await Promise.all([
