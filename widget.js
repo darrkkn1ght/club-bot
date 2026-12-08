@@ -107,8 +107,8 @@
       <div id="controls" style="display:none;">
         <label>Mode</label>
         <select id="modeSelect">
-          <option value="ui" selected>🎭 Walk to VIP &amp; Click Screen (Visual)</option>
-          <option value="burst">⚡ 6x Parallel API Burst (Max Speed)</option>
+          <option value="burst" selected>⚡ 6x Parallel Burst + VIP (Fastest)</option>
+          <option value="ui">🎭 Walk &amp; Click Screen Only (Visual)</option>
         </select>
 
         <label>Action</label>
@@ -236,7 +236,11 @@
     return bought;
   }
 
-  async function runBurstMode(kind, cost, total) {
+  async function runBurstMode(kind, cost, total, matchText) {
+    // Tap VIP booth once at start so the UI shows VIP & avatar moves if available
+    const vipTab = findClickableByText(["vip booth", "vip section"], 25);
+    if (vipTab) vipTab.click();
+
     let bought = 0;
     while (bought < total && !cancelled) {
       const burstSize = kind === "shutdown" ? Math.min(6, total - bought) : 1;
@@ -302,7 +306,7 @@
 
     const bought = mode === "ui"
       ? await runUiClickMode(matchText, cost, total)
-      : await runBurstMode(kind, cost, total);
+      : await runBurstMode(kind, cost, total, matchText);
 
     $("statText").textContent = cancelled ? `Stopped at ${bought}/${total}` : `Done! ${bought}/${total} completed.`;
     running = false;
