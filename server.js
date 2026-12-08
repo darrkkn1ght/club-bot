@@ -798,7 +798,7 @@ app.get("/widget.js", (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.type("application/javascript");
   try {
-    const src = fs.readFileSync(path.join(__dirname, "public", "widget.js"), "utf8");
+    const src = fs.readFileSync(path.join(__dirname, "widget.js"), "utf8");
     res.send(src.replace("__ALLOWED_USERNAMES__", JSON.stringify(ALLOWED_USERNAMES)));
   } catch {
     res.status(404).send("// widget not found");
