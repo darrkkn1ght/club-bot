@@ -19,13 +19,20 @@
     return "₦" + v.toLocaleString("en-NG");
   }
 
-  function clickByText(textMatch) {
-    const els = document.querySelectorAll("button, [role='button'], a");
-    const target = textMatch.toLowerCase();
-    for (const el of els) {
-      const txt = (el.innerText || el.textContent || "").trim().toLowerCase();
-      if (txt.includes(target) && el.offsetParent !== null) {
-        el.click();
+  function clickVisibleByText(patterns) {
+    const els = Array.from(document.querySelectorAll("button, [role='button'], [role='tab'], a, span, div"));
+    for (const pat of patterns) {
+      const target = pat.toLowerCase();
+      // Prefer clickable leaf/short elements outside our own widget
+      const match = els.find((el) => {
+        if (el.closest("#clubbot-float-root")) return false;
+        if (el.offsetParent === null) return false;
+        const txt = (el.innerText || el.textContent || "").trim().toLowerCase();
+        return txt.length > 0 && txt.length <= 40 && txt.includes(target);
+      });
+      if (match) {
+        const clickable = match.closest("button, [role='button'], [role='tab'], a") || match;
+        clickable.click();
         return true;
       }
     }
@@ -90,7 +97,7 @@
       </div>
       <div id="lockedMsg" class="err" style="display:none;"></div>
       <div id="controls" style="display:none;">
-        <label>Action (Sits in VIP &amp; Spends)</label>
+        <label>Action (VIP + 6x Parallel Burst)</label>
         <select id="kindSelect">
           <option value="shutdown" data-cost="1000000000">🔒 Shut Down the Club (₦1.00B)</option>
           <option value="takeover" data-cost="10000000">👑 Take Over / Event (₦10M)</option>
@@ -107,7 +114,7 @@
           <button class="chip" data-q="10000">10k</button>
         </div>
         <input id="qty" type="number" min="1" max="10000" value="100" inputmode="numeric" />
-        <button class="btn" id="startBtn">Sit in VIP &amp; Start</button>
+        <button class="btn" id="startBtn">⚡ Sit in VIP &amp; Start Burst</button>
         <button class="btn btn-stop" id="stopBtn" style="display:none;">Stop Order</button>
         <div class="stat" id="statBox" style="display:none;">
           <div id="statText">Ready</div>
@@ -182,57 +189,65 @@
     $("stopBtn").style.display = "block";
     $("statBox").style.display = "block";
 
-    // Sit avatar in VIP booth on screen if the VIP booth tab is visible
-    if (clickByText("vip booth")) {
-      $("statText").textContent = "Sitting in VIP booth...";
-      await sleep(700);
+    // Select VIP booth tab & sit if a sit button is visible
+    if (clickVisibleByText(["vip booth", "vip section", "vip"])) {
+      $("statText").textContent = "Moving to VIP booth...";
+      await sleep(450);
+      clickVisibleByText(["sit in vip", "sit here", "sit"]);
+      await sleep(350);
     }
 
     let bought = 0;
     while (bought < total && !cancelled) {
-      $("statText").textContent = `Spending (${bought}/${total})...`;
-      let res;
-      try {
-        const r = await fetch("/api/venue", {
+      const burstSize = kind === "shutdown" ? Math.min(6, total - bought) : 1;
+      $("statText").textContent = `Firing ${burstSize}x burst (${bought}/${total})...`;
+
+      const reqs = Array.from({ length: burstSize }, () =>
+        fetch("/api/venue", {
           method: "POST",
           credentials: "include",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(kind === "shutdown" ? { kind, id: randHex32() } : { kind })
-        });
-        res = { status: r.status, data: await r.json().catch(() => ({})) };
-      } catch {
-        res = { status: 0, data: { error: "Network error" } };
+        })
+          .then(async (r) => ({ status: r.status, data: await r.json().catch(() => ({})) }))
+          .catch(() => ({ status: 0, data: { error: "Network error" } }))
+      );
+
+      const results = await Promise.all(reqs);
+      let okCount = 0;
+      let hit429 = false;
+      let err409 = "";
+
+      for (const res of results) {
+        if (res.status >= 200 && res.status < 300) okCount++;
+        else if (res.status === 429) hit429 = true;
+        else if (res.status === 409) err409 = res.data?.error || "Walk inside a club first!";
       }
 
-      if (res.status >= 200 && res.status < 300) {
-        bought += 1;
-        $("barFill").style.width = `${Math.round((bought / total) * 100)}%`;
-        $("spentText").textContent = `Bought: ${bought}/${total} (${fmtNaira(bought * cost)})`;
-        continue;
-      }
+      bought += okCount;
+      $("barFill").style.width = `${Math.round((bought / total) * 100)}%`;
+      $("spentText").textContent = `Bought: ${bought}/${total} (${fmtNaira(bought * cost)})`;
 
-      if (res.status === 429) {
-        for (let s = 5; s > 0 && !cancelled; s--) {
-          $("statText").textContent = `Cooldown (429): ${s}s...`;
-          await sleep(1000);
-        }
-        continue;
-      }
-
-      if (res.status === 409) {
-        $("statText").textContent = res.data?.error || "Walk inside a club first!";
+      if (err409 && okCount === 0) {
+        $("statText").textContent = err409;
         await sleep(2500);
         continue;
       }
 
-      $("statText").textContent = res.data?.error || `Error (${res.status})`;
-      await sleep(2500);
+      if (bought >= total || cancelled) break;
+
+      if (hit429 || okCount === 0) {
+        for (let s = 5; s > 0 && !cancelled; s--) {
+          $("statText").textContent = `Cooldown (429): ${s}s...`;
+          await sleep(1000);
+        }
+      }
     }
 
     $("statText").textContent = cancelled ? `Stopped at ${bought}/${total}` : `Done! ${bought}/${total} completed.`;
     running = false;
     $("startBtn").disabled = false;
-    $("startBtn").textContent = "Sit in VIP & Start";
+    $("startBtn").textContent = "⚡ Sit in VIP & Start Burst";
     $("stopBtn").style.display = "none";
   };
 
