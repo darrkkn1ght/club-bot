@@ -19,23 +19,31 @@
     return "₦" + v.toLocaleString("en-NG");
   }
 
-  function clickVisibleByText(patterns) {
-    const els = Array.from(document.querySelectorAll("button, [role='button'], [role='tab'], a, span, div"));
+  function findClickableByText(patterns, maxLen = 80) {
+    const els = Array.from(document.querySelectorAll("button, [role='button'], [role='tab'], a, div, span"));
     for (const pat of patterns) {
       const target = pat.toLowerCase();
-      // Prefer clickable leaf/short elements outside our own widget
-      const match = els.find((el) => {
+      // Find smallest visible element matching text outside our widget
+      const matches = els.filter((el) => {
         if (el.closest("#clubbot-float-root")) return false;
         if (el.offsetParent === null) return false;
         const txt = (el.innerText || el.textContent || "").trim().toLowerCase();
-        return txt.length > 0 && txt.length <= 40 && txt.includes(target);
+        return txt.length > 0 && txt.length <= maxLen && txt.includes(target);
       });
-      if (match) {
-        const clickable = match.closest("button, [role='button'], [role='tab'], a") || match;
-        clickable.click();
-        return true;
+      if (matches.length) {
+        matches.sort((a, b) => (a.innerText || "").length - (b.innerText || "").length);
+        const el = matches[0];
+        return el.closest("button, [role='button'], [role='tab'], a") || el;
       }
     }
+    return null;
+  }
+
+  function isElementDisabled(el) {
+    if (!el) return true;
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") return true;
+    const style = window.getComputedStyle(el);
+    if (style.pointerEvents === "none") return true;
     return false;
   }
 
@@ -53,7 +61,7 @@
         box-shadow: 0 8px 24px rgba(15,23,42,0.28); display: flex; align-items: center; gap: 8px;
       }
       .panel {
-        width: 300px; max-width: 90vw; background: rgba(255,255,255,0.97); color: #0f172a;
+        width: 305px; max-width: 90vw; background: rgba(255,255,255,0.97); color: #0f172a;
         backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
         border: 1px solid #e2e8f0; border-radius: 18px; padding: 14px;
         box-shadow: 0 16px 40px rgba(15,23,42,0.22); display: none;
@@ -97,13 +105,21 @@
       </div>
       <div id="lockedMsg" class="err" style="display:none;"></div>
       <div id="controls" style="display:none;">
-        <label>Action (VIP + 6x Parallel Burst)</label>
-        <select id="kindSelect">
-          <option value="shutdown" data-cost="1000000000">🔒 Shut Down the Club (₦1.00B)</option>
-          <option value="takeover" data-cost="10000000">👑 Take Over / Event (₦10M)</option>
-          <option value="parade" data-cost="1000000">🍾 Parade Event (₦1M)</option>
-          <option value="dorime" data-cost="50000">✨ Dorime Event (₦50k)</option>
+        <label>Mode</label>
+        <select id="modeSelect">
+          <option value="ui" selected>🎭 Walk to VIP &amp; Click Screen (Visual)</option>
+          <option value="burst">⚡ 6x Parallel API Burst (Max Speed)</option>
         </select>
+
+        <label>Action</label>
+        <select id="kindSelect">
+          <option value="shutdown" data-cost="1000000000" data-match="shut down the club">🔒 Shut Down the Club (₦1.00B)</option>
+          <option value="bigtable" data-cost="500000000" data-match="big man vip table">🎩 Book the Big Man VIP Table (₦500M)</option>
+          <option value="takeover" data-cost="10000000" data-match="take over">👑 Take Over Club (₦10M)</option>
+          <option value="parade" data-cost="1000000" data-match="parade">🍾 Parade (₦1M)</option>
+          <option value="dorime" data-cost="50000" data-match="gold">✨ Gold Bottle (₦50k)</option>
+        </select>
+
         <label>Quantity (1 – 10,000)</label>
         <div class="chips" id="chips">
           <button class="chip" data-q="20">20x</button>
@@ -114,7 +130,7 @@
           <button class="chip" data-q="10000">10k</button>
         </div>
         <input id="qty" type="number" min="1" max="10000" value="100" inputmode="numeric" />
-        <button class="btn" id="startBtn">⚡ Sit in VIP &amp; Start Burst</button>
+        <button class="btn" id="startBtn">Start</button>
         <button class="btn btn-stop" id="stopBtn" style="display:none;">Stop Order</button>
         <div class="stat" id="statBox" style="display:none;">
           <div id="statText">Ready</div>
@@ -175,28 +191,52 @@
     $("statText").textContent = "Stopping...";
   };
 
-  $("startBtn").onclick = async () => {
-    if (running) return;
-    const opt = $("kindSelect").selectedOptions[0];
-    const kind = opt.value;
-    const cost = Number(opt.dataset.cost || 0);
-    const total = Math.min(10000, Math.max(1, Math.floor(Number($("qty").value) || 1)));
+  async function runUiClickMode(matchText, cost, total) {
+    let bought = 0;
+    while (bought < total && !cancelled) {
+      // Ensure VIP booth tab is open so the card is visible
+      const vipTab = findClickableByText(["vip booth", "vip section"], 25);
+      if (vipTab) {
+        vipTab.click();
+        await sleep(300);
+      }
 
-    running = true;
-    cancelled = false;
-    $("startBtn").disabled = true;
-    $("startBtn").textContent = "Running...";
-    $("stopBtn").style.display = "block";
-    $("statBox").style.display = "block";
+      const card = findClickableByText([matchText], 120);
+      if (!card) {
+        $("statText").textContent = `Open club spots & tap VIP booth ("${matchText}" not visible)...`;
+        await sleep(1200);
+        continue;
+      }
 
-    // Select VIP booth tab & sit if a sit button is visible
-    if (clickVisibleByText(["vip booth", "vip section", "vip"])) {
-      $("statText").textContent = "Moving to VIP booth...";
-      await sleep(450);
-      clickVisibleByText(["sit in vip", "sit here", "sit"]);
+      const cardTxt = (card.innerText || "").toLowerCase();
+      const hasTimer = /\b\d+s\b/.test(cardTxt);
+      if (isElementDisabled(card) || hasTimer) {
+        $("statText").textContent = `Waiting for cooldown timer on screen (${bought}/${total})...`;
+        await sleep(800);
+        continue;
+      }
+
+      $("statText").textContent = `Clicking "${matchText}" (${bought + 1}/${total})...`;
+      card.click();
       await sleep(350);
-    }
 
+      // Click confirmation modal button if one pops up
+      const confirmBtn = findClickableByText(["confirm", "pay ₦", "buy now", "shut down"], 40);
+      if (confirmBtn && confirmBtn !== card && !isElementDisabled(confirmBtn)) {
+        confirmBtn.click();
+      }
+
+      bought += 1;
+      $("barFill").style.width = `${Math.round((bought / total) * 100)}%`;
+      $("spentText").textContent = `Clicked: ${bought}/${total} (${fmtNaira(bought * cost)})`;
+
+      // Wait for walk-to-VIP + loading animation
+      await sleep(1800);
+    }
+    return bought;
+  }
+
+  async function runBurstMode(kind, cost, total) {
     let bought = 0;
     while (bought < total && !cancelled) {
       const burstSize = kind === "shutdown" ? Math.min(6, total - bought) : 1;
@@ -233,9 +273,7 @@
         await sleep(2500);
         continue;
       }
-
       if (bought >= total || cancelled) break;
-
       if (hit429 || okCount === 0) {
         for (let s = 5; s > 0 && !cancelled; s--) {
           $("statText").textContent = `Cooldown (429): ${s}s...`;
@@ -243,11 +281,33 @@
         }
       }
     }
+    return bought;
+  }
+
+  $("startBtn").onclick = async () => {
+    if (running) return;
+    const mode = $("modeSelect").value;
+    const opt = $("kindSelect").selectedOptions[0];
+    const kind = opt.value;
+    const cost = Number(opt.dataset.cost || 0);
+    const matchText = opt.dataset.match || "shut down the club";
+    const total = Math.min(10000, Math.max(1, Math.floor(Number($("qty").value) || 1)));
+
+    running = true;
+    cancelled = false;
+    $("startBtn").disabled = true;
+    $("startBtn").textContent = "Running...";
+    $("stopBtn").style.display = "block";
+    $("statBox").style.display = "block";
+
+    const bought = mode === "ui"
+      ? await runUiClickMode(matchText, cost, total)
+      : await runBurstMode(kind, cost, total);
 
     $("statText").textContent = cancelled ? `Stopped at ${bought}/${total}` : `Done! ${bought}/${total} completed.`;
     running = false;
     $("startBtn").disabled = false;
-    $("startBtn").textContent = "⚡ Sit in VIP & Start Burst";
+    $("startBtn").textContent = "Start";
     $("stopBtn").style.display = "none";
   };
 
