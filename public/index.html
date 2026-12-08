@@ -179,6 +179,7 @@
       <div class="header-actions">
         <div class="nav-pill">
           <button type="button" class="nav-btn active" id="navBotBtn">Bot</button>
+          <button type="button" class="nav-btn" id="navScreenBtn">On-Phone</button>
           <button type="button" class="nav-btn" id="navGuideBtn">How to Use</button>
         </div>
         <button id="logoutBtn" class="btn btn-sec btn-sm hidden">Sign Out</button>
@@ -357,6 +358,36 @@
 
       <button type="button" class="btn btn-primary" id="backToBotBtn">Back to Bot</button>
     </div>
+
+    <!-- ON-PHONE VIEW (iPhone & Android) -->
+    <div id="screenView" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>📱 On-Phone Floating VIP Bot</span>
+          <span class="badge badge-open">iPhone &amp; Android</span>
+        </div>
+        <p style="font-size:0.85rem;color:#475569;line-height:1.5;margin-top:0;">
+          Runs directly inside <strong>vatarverse.com</strong> on your phone — taps <strong>VIP booth</strong> so your avatar sits down in VIP, then runs your buys live on screen.
+        </p>
+        <div class="guide-step">
+          <div class="step-num">1</div>
+          <div>
+            <h3>iPhone (Safari)</h3>
+            <p>Tap <strong>Copy Mobile Bookmarklet</strong> below → open <code>vatarverse.com</code> → Share → <strong>Add Bookmark</strong> (name it <code>ClubBot</code>) → Bookmarks → <strong>Edit</strong> → replace the URL with the copied code. Walk into any club and tap <code>ClubBot</code> in Bookmarks.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="step-num">2</div>
+          <div>
+            <h3>Android (Chrome)</h3>
+            <p>Bookmark <code>vatarverse.com</code> (⋮ → ☆ → Edit), name it <code>ClubBot</code>, replace its URL with the copied code. Walk into any club, tap the <strong>top address bar</strong>, type <code>ClubBot</code>, and tap the <code>★ ClubBot</code> suggestion.</p>
+          </div>
+        </div>
+        <label style="margin-top:12px;">Mobile Bookmarklet Code</label>
+        <textarea id="bmCode" rows="3" readonly></textarea>
+        <button type="button" class="btn btn-primary" id="copyBmBtn">Copy Mobile Bookmarklet</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
@@ -394,15 +425,23 @@
     }
 
     function setView(view) {
-      const isGuide = view === "guide";
-      $("botView").classList.toggle("hidden", isGuide);
-      $("guideView").classList.toggle("hidden", !isGuide);
-      $("navBotBtn").classList.toggle("active", !isGuide);
-      $("navGuideBtn").classList.toggle("active", isGuide);
+      $("botView").classList.toggle("hidden", view !== "bot");
+      $("screenView").classList.toggle("hidden", view !== "screen");
+      $("guideView").classList.toggle("hidden", view !== "guide");
+      $("navBotBtn").classList.toggle("active", view === "bot");
+      $("navScreenBtn").classList.toggle("active", view === "screen");
+      $("navGuideBtn").classList.toggle("active", view === "guide");
     }
     $("navBotBtn").addEventListener("click", () => setView("bot"));
+    $("navScreenBtn").addEventListener("click", () => setView("screen"));
     $("navGuideBtn").addEventListener("click", () => setView("guide"));
     $("backToBotBtn").addEventListener("click", () => setView("bot"));
+
+    $("bmCode").value = `javascript:(()=>{var s=document.createElement('script');s.src='${location.origin}/widget.js';document.body.appendChild(s);})();`;
+    $("copyBmBtn").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText($("bmCode").value); toast("Bookmarklet copied!"); }
+      catch { $("bmCode").select(); document.execCommand("copy"); toast("Bookmarklet copied!"); }
+    });
 
     function getToken() {
       try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }

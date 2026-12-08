@@ -794,6 +794,17 @@ app.post("/api/spend/control", requireAuth, (req, res) => {
 
 app.get("/api/health", (req, res) => res.json({ ok: true, activeJobs: activeWorkers.size }));
 
+app.get("/widget.js", (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.type("application/javascript");
+  try {
+    const src = fs.readFileSync(path.join(__dirname, "public", "widget.js"), "utf8");
+    res.send(src.replace("__ALLOWED_USERNAMES__", JSON.stringify(ALLOWED_USERNAMES)));
+  } catch {
+    res.status(404).send("// widget not found");
+  }
+});
+
 // Keep Render awake while a background job is actively running
 setInterval(() => {
   if (activeWorkers.size === 0) return;
