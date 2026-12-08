@@ -237,11 +237,27 @@
   }
 
   async function runBurstMode(kind, cost, total, matchText) {
-    // Tap VIP booth once at start so the UI shows VIP & avatar moves if available
-    const vipTab = findClickableByText(["vip booth", "vip section"], 25);
-    if (vipTab) vipTab.click();
-
     let bought = 0;
+
+    // Click VIP booth tab + 1 real UI click on the card so the avatar walks into VIP and sits down
+    const vipTab = findClickableByText(["vip booth", "vip section"], 25);
+    if (vipTab) {
+      vipTab.click();
+      await sleep(250);
+    }
+    const firstCard = findClickableByText([matchText], 120);
+    if (firstCard && !isElementDisabled(firstCard) && !/\b\d+s\b/.test((firstCard.innerText || "").toLowerCase())) {
+      $("statText").textContent = "Walking to VIP & starting burst...";
+      firstCard.click();
+      await sleep(300);
+      const confirmBtn = findClickableByText(["confirm", "pay ₦", "buy now", "shut down"], 40);
+      if (confirmBtn && confirmBtn !== firstCard && !isElementDisabled(confirmBtn)) {
+        confirmBtn.click();
+      }
+      bought = 1;
+      $("barFill").style.width = `${Math.round((bought / total) * 100)}%`;
+      $("spentText").textContent = `Bought: ${bought}/${total} (${fmtNaira(bought * cost)})`;
+    }
     while (bought < total && !cancelled) {
       const burstSize = kind === "shutdown" ? Math.min(6, total - bought) : 1;
       $("statText").textContent = `Firing ${burstSize}x burst (${bought}/${total})...`;
