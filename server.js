@@ -24,6 +24,12 @@ function isUserAllowed(user) {
   return Boolean(uname && ALLOWED_USERNAMES.includes(uname));
 }
 
+function isClubAllowedForUser(club, user) {
+  if (!club?.allowedUsers?.length) return true;
+  const uname = String(user?.username || "").trim().replace(/^@/, "").toLowerCase();
+  return Boolean(uname && club.allowedUsers.includes(uname));
+}
+
 function isAccessKeyValid(provided) {
   if (!ACCESS_KEY) return true;
   const a = Buffer.from(String(provided || "").trim());
@@ -193,6 +199,23 @@ const CLUBS = [
       { id: "temVipTable", label: "Book a VIP Table", emoji: "🛋️", cost: 250_000, worldEvent: "venue:dorime" },
       { id: "temGoldBottle", label: "Order the Gold Bottle (Dorime!)", emoji: "✨", cost: 50_000, worldEvent: "venue:dorime" },
       { id: "temBottleService", label: "Bottle Service (VIP)", emoji: "🍾", cost: 9_600, worldEvent: "venue:dorime" }
+    ]
+  },
+  {
+    id: "kumClub",
+    city: "Kumasi, Ghana",
+    name: "Kumasi Club",
+    emoji: "💎",
+    allowedUsers: ["preshymulla"],
+    hours: null,
+    items: [
+      { id: "clubShutdown", label: "Shut Down the Club", emoji: "🔒", cost: 1_000_000_000, worldEvent: "venue:takeover", venueKind: "shutdown", isBigMoment: true },
+      { id: "kumBigTable", label: "Book the Big Man VIP Table", emoji: "🎩", cost: 500_000_000, worldEvent: "venue:dorime" },
+      { id: "kumClubTakeover", label: "Take Over Kumasi Club for the Night", emoji: "👑", cost: 10_000_000, worldEvent: "venue:takeover" },
+      { id: "kumClubParade", label: "Ace of Spades Parade (10 bottles)", emoji: "🍾", cost: 1_000_000, worldEvent: "venue:parade" },
+      { id: "kumVipTable", label: "Book a VIP Table", emoji: "🛋️", cost: 250_000, worldEvent: "venue:dorime" },
+      { id: "kumGoldBottle", label: "Order the Gold Bottle (Dorime!)", emoji: "✨", cost: 50_000, worldEvent: "venue:dorime" },
+      { id: "kumBottleService", label: "Bottle Service (VIP)", emoji: "🍾", cost: 9_600, worldEvent: "venue:dorime" }
     ]
   }
 ];
@@ -484,7 +507,9 @@ app.post("/api/auth/logout", (req, res) => {
 // CLUBS & SPENDER ROUTES
 // =========================================================================
 app.get("/api/clubs", (req, res) => {
-  res.json({ clubs: CLUBS });
+  const sess = getSession(req);
+  const visible = sess ? CLUBS.filter((c) => isClubAllowedForUser(c, sess.user)) : CLUBS.filter((c) => !c.allowedUsers?.length);
+  res.json({ clubs: visible });
 });
 
 app.get("/api/status", requireAuth, async (req, res) => {
@@ -492,8 +517,9 @@ app.get("/api/status", requireAuth, async (req, res) => {
     const saveRes = await fetchLagosLife(req.sess.cookie, "/api/save");
     const game = saveRes.data?.game || {};
     const gameTime = saveRes.ok ? formatGameTime(game) : "--:--";
+    const visibleClubs = CLUBS.filter((c) => isClubAllowedForUser(c, req.sess.user));
     const clubOpenMap = {};
-    for (const c of CLUBS) clubOpenMap[c.id] = saveRes.ok ? isClubOpen(c, game) : true;
+    for (const c of visibleClubs) clubOpenMap[c.id] = saveRes.ok ? isClubOpen(c, game) : true;
 
     res.json({
       user: req.sess.user,
@@ -501,6 +527,7 @@ app.get("/api/status", requireAuth, async (req, res) => {
       location: game.location || "",
       gameTime,
       clubOpenMap,
+      clubs: visibleClubs,
       sessionExpired: saveRes.status === 401,
       jobs: req.sess.jobs.slice(0, 10)
     });
@@ -518,6 +545,9 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
 
   const club = CLUB_MAP[clubId];
   if (!club) return res.status(400).json({ error: "Invalid club selected." });
+  if (!isClubAllowedForUser(club, req.sess.user)) {
+    return res.status(403).json({ error: "This club is locked to another account." });
+  }
   const item = club.items.find((i) => i.id === itemId);
   if (!item) return res.status(400).json({ error: "Invalid item selected for this club." });
 

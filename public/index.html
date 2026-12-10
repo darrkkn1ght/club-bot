@@ -668,6 +668,15 @@
         if (d.balance !== null && d.balance !== undefined) $("walletVal").textContent = fmtNaira(d.balance);
         if (d.gameTime && d.gameTime !== "--:--") $("gameTimeVal").textContent = d.gameTime;
         if (d.sessionExpired) toast("LagosLife session expired — please Sign Out and re-login.");
+        if (Array.isArray(d.clubs)) {
+          const nextIds = d.clubs.map((c) => c.id).join(",");
+          const prevIds = clubs.map((c) => c.id).join(",");
+          if (nextIds !== prevIds) {
+            clubs = d.clubs;
+            if (!clubs.some((c) => c.id === selectedClubId)) selectedClubId = clubs[0]?.id || "clubEko";
+            renderClubs();
+          }
+        }
         clubOpenMap = d.clubOpenMap || {};
         updateOpenBadge();
 
