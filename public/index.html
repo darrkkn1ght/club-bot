@@ -267,6 +267,7 @@
 
           <label>4. Speed</label>
           <select id="speedSelect">
+            <option value="500" id="hyperOpt" class="hidden">🔥 0.5s Hyper Burst (Every Slot)</option>
             <option value="0" selected>⚡ Turbo (Max Safe — auto-paces 429)</option>
             <option value="2000">Fast Safe (2.0s per buy)</option>
             <option value="4000">Normal (4.0s per buy)</option>
@@ -668,6 +669,11 @@
         if (d.balance !== null && d.balance !== undefined) $("walletVal").textContent = fmtNaira(d.balance);
         if (d.gameTime && d.gameTime !== "--:--") $("gameTimeVal").textContent = d.gameTime;
         if (d.sessionExpired) toast("LagosLife session expired — please Sign Out and re-login.");
+        const hyperOpt = $("hyperOpt");
+        if (hyperOpt) {
+          hyperOpt.classList.toggle("hidden", !d.hyperUnlocked);
+          if (!d.hyperUnlocked && $("speedSelect").value === "500") $("speedSelect").value = "0";
+        }
         if (Array.isArray(d.clubs)) {
           const nextIds = d.clubs.map((c) => c.id).join(",");
           const prevIds = clubs.map((c) => c.id).join(",");

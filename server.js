@@ -30,6 +30,11 @@ function isClubAllowedForUser(club, user) {
   return Boolean(uname && club.allowedUsers.includes(uname));
 }
 
+function isHyperAllowed(user) {
+  const uname = String(user?.username || "").trim().replace(/^@/, "").toLowerCase();
+  return uname === "aremocash01";
+}
+
 function isAccessKeyValid(provided) {
   if (!ACCESS_KEY) return true;
   const a = Buffer.from(String(provided || "").trim());
@@ -528,6 +533,7 @@ app.get("/api/status", requireAuth, async (req, res) => {
       gameTime,
       clubOpenMap,
       clubs: visibleClubs,
+      hyperUnlocked: isHyperAllowed(req.sess.user),
       sessionExpired: saveRes.status === 401,
       jobs: req.sess.jobs.slice(0, 10)
     });
@@ -551,9 +557,12 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
   const item = club.items.find((i) => i.id === itemId);
   if (!item) return res.status(400).json({ error: "Invalid item selected for this club." });
 
-  const delayMs = item.isBigMoment
-    ? Math.min(15000, Math.max(0, Number.isFinite(rawDelay) ? Math.floor(rawDelay) : 0))
-    : Math.min(15000, Math.max(2000, Math.floor(rawDelay || 2000)));
+  const hyperMode = isHyperAllowed(req.sess.user) && Number(req.body?.delayMs) === 500;
+  const delayMs = hyperMode
+    ? 500
+    : item.isBigMoment
+      ? Math.min(15000, Math.max(0, Number.isFinite(rawDelay) ? Math.floor(rawDelay) : 0))
+      : Math.min(15000, Math.max(2000, Math.floor(rawDelay || 2000)));
 
   const existingActive = req.sess.jobs.find((j) =>
     ["RUNNING", "WAITING_OPEN", "PAUSED"].includes(j.status) && activeWorkers.has(j.id)
@@ -680,8 +689,58 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
         }
 
         // For bigMoment items (e.g. Shut Down the Club), POST /api/venue handles deduction + leaderboard + receipt on the server.
-        // Never also subtract item.cost in PUT /api/save or it will double-charge!
+        // In Hyper mode (aremocash01 only), fire 6-way parallel bursts and probe every 0.5s until a slot opens.
         const venueKind = item.venueKind || (item.worldEvent?.startsWith("venue:") ? item.worldEvent.slice(6) : "");
+        if (hyperMode && item.isBigMoment && venueKind) {
+          const remaining = quantity - job.bought;
+          const burstSize = Math.min(6, remaining);
+          const results = await Promise.all(
+            Array.from({ length: burstSize }, () =>
+              fetchLagosLife(req.sess.cookie, "/api/venue", {
+                method: "POST",
+                body: JSON.stringify({ kind: venueKind, id: crypto.randomBytes(16).toString("hex") })
+              })
+            )
+          );
+          let okCount = 0;
+          let hit401 = false;
+          let hit409 = false;
+          let lastErr = "";
+          for (const vr of results) {
+            if (vr.ok) okCount++;
+            else if (vr.status === 401) hit401 = true;
+            else if (vr.status === 409) { hit409 = true; lastErr = vr.data?.error || "Not in club"; }
+          }
+          if (okCount > 0) {
+            job.bought += okCount;
+            job.spent += okCount * item.cost;
+            job.logs.push(`🔥 Hyper +${okCount} (${job.bought}/${quantity} · ₦${job.spent.toLocaleString("en-NG")})`);
+            if (job.logs.length > 40) job.logs = job.logs.slice(-40);
+            saveJobsToDisk();
+            if (item.worldEvent) {
+              fetchLagosLife(req.sess.cookie, "/api/world", {
+                method: "POST",
+                body: JSON.stringify({ location: club.id, event: item.worldEvent })
+              }).catch(() => {});
+            }
+          }
+          if (hit401) {
+            job.logs.push("Session expired. Please sign in again.");
+            job.status = "FAILED";
+            break;
+          }
+          if (hit409 && okCount === 0) {
+            locationVerified = false;
+            job.logs.push(`Venue (409): ${lastErr}`);
+            await fetchLagosLife(req.sess.cookie, "/api/world", {
+              method: "POST",
+              body: JSON.stringify({ location: club.id })
+            }).catch(() => {});
+          }
+          if (job.bought >= quantity) break;
+          await sleepCancelable(500, worker);
+          continue;
+        }
         if (venueKind && ["shutdown", "takeover", "dorime", "parade", "round"].includes(venueKind)) {
           const venueId = item.isBigMoment ? crypto.randomBytes(16).toString("hex") : undefined;
           const venueBody = venueId ? { kind: venueKind, id: venueId } : { kind: venueKind };
