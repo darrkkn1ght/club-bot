@@ -32,7 +32,7 @@ function isClubAllowedForUser(club, user) {
 
 function isHyperAllowed(user) {
   const uname = String(user?.username || "").trim().replace(/^@/, "").toLowerCase();
-  return uname === "aremocash01";
+  return uname === "aremocash01" || uname === "preshymulla";
 }
 
 function isAccessKeyValid(provided) {
