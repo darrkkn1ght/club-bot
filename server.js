@@ -25,9 +25,8 @@ function isUserAllowed(user) {
 }
 
 function isClubAllowedForUser(club, user) {
-  const uname = String(user?.username || "").trim().replace(/^@/, "").toLowerCase();
-  if (uname === "big_sm0ke") return club?.id === "clubEko";
   if (!club?.allowedUsers?.length) return true;
+  const uname = String(user?.username || "").trim().replace(/^@/, "").toLowerCase();
   return Boolean(uname && club.allowedUsers.includes(uname));
 }
 
