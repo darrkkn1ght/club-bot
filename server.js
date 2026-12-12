@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT || 3010);
 const SESSION_SECRET = process.env.SESSION_SECRET || "club-bot-secret-2026-v1";
-const ALLOWED_USERNAMES = String(process.env.ALLOWED_USERNAMES || "aremocash01,milespete,preshymulla")
+const ALLOWED_USERNAMES = String(process.env.ALLOWED_USERNAMES || "aremocash01,milespete,preshymulla,big_sm0ke")
   .split(",")
   .map((s) => s.trim().replace(/^@/, "").toLowerCase())
   .filter(Boolean);
@@ -25,14 +25,15 @@ function isUserAllowed(user) {
 }
 
 function isClubAllowedForUser(club, user) {
-  if (!club?.allowedUsers?.length) return true;
   const uname = String(user?.username || "").trim().replace(/^@/, "").toLowerCase();
+  if (uname === "big_sm0ke") return club?.id === "clubEko";
+  if (!club?.allowedUsers?.length) return true;
   return Boolean(uname && club.allowedUsers.includes(uname));
 }
 
 function isHyperAllowed(user) {
   const uname = String(user?.username || "").trim().replace(/^@/, "").toLowerCase();
-  return uname === "aremocash01" || uname === "preshymulla";
+  return uname === "aremocash01" || uname === "preshymulla" || uname === "big_sm0ke";
 }
 
 function isAccessKeyValid(provided) {
