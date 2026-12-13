@@ -557,9 +557,10 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
   const item = club.items.find((i) => i.id === itemId);
   if (!item) return res.status(400).json({ error: "Invalid item selected for this club." });
 
-  const hyperMode = isHyperAllowed(req.sess.user) && Number(req.body?.delayMs) === 500;
+  const reqDelay = Number(req.body?.delayMs);
+  const hyperMode = isHyperAllowed(req.sess.user) && (reqDelay === 500 || reqDelay === 100);
   const delayMs = hyperMode
-    ? 500
+    ? reqDelay
     : item.isBigMoment
       ? Math.min(15000, Math.max(0, Number.isFinite(rawDelay) ? Math.floor(rawDelay) : 0))
       : Math.min(15000, Math.max(2000, Math.floor(rawDelay || 2000)));
@@ -738,7 +739,7 @@ app.post("/api/spend/start", requireAuth, async (req, res) => {
             }).catch(() => {});
           }
           if (job.bought >= quantity) break;
-          await sleepCancelable(500, worker);
+          await sleepCancelable(delayMs, worker);
           continue;
         }
         if (venueKind && ["shutdown", "takeover", "dorime", "parade", "round"].includes(venueKind)) {
